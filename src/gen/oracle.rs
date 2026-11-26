@@ -14,6 +14,24 @@ use crate::gen::{primitives, CodeType};
 pub struct DartCodeOracle;
 
 impl DartCodeOracle {
+    /// The Rust doc comment of an item, as Dart `///` lines; nothing when it
+    /// has none. Emit it right before the declaration it documents.
+    pub fn doc_comment(docstring: Option<&str>) -> dart::Tokens {
+        let mut tokens = dart::Tokens::new();
+        let Some(doc) = docstring.map(str::trim).filter(|doc| !doc.is_empty()) else {
+            return tokens;
+        };
+        for line in doc.lines() {
+            tokens.push();
+            match line.trim_end() {
+                "" => tokens.append("///"),
+                line => tokens.append(format!("/// {line}")),
+            }
+        }
+        tokens.push();
+        tokens
+    }
+
     pub fn find(type_: &Type) -> Box<dyn CodeType> {
         type_.clone().as_type().as_codetype()
     }

@@ -56,6 +56,7 @@ pub fn generate_function(func: &Function, type_helper: &dyn TypeHelperRenderer) 
         };
 
         quote!(
+            $(DartCodeOracle::doc_comment(func.docstring()))
             Future<$ret> $(DartCodeOracle::fn_name(func.name()))($args) {
                 return uniffiRustCallAsync(
                   () {
@@ -74,6 +75,7 @@ pub fn generate_function(func: &Function, type_helper: &dyn TypeHelperRenderer) 
         )
     } else if ret == quote!(void) {
         quote!(
+            $(DartCodeOracle::doc_comment(func.docstring()))
             $ret $(DartCodeOracle::fn_name(func.name()))($args) {
                 $(&lowered_args)
                 return rustCall((status) {
@@ -85,6 +87,7 @@ pub fn generate_function(func: &Function, type_helper: &dyn TypeHelperRenderer) 
         )
     } else {
         quote!(
+            $(DartCodeOracle::doc_comment(func.docstring()))
             $ret $(DartCodeOracle::fn_name(func.name()))($args) {
                 $(&lowered_args)
                 return rustCallWithLifter(

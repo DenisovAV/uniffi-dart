@@ -16,6 +16,11 @@ use crate::gen::oracle::{AsCodeType, DartCodeOracle};
 use crate::gen::render::{AsRenderable, Renderable, TypeHelperRenderer};
 use crate::gen::CodeType;
 
+/// Dart doc for the generated `dispose()` of every object class.
+const DISPOSE_DOC: &str = "Frees the native object now instead of when it is garbage\n\
+     collected. Using the object afterwards throws a [StateError];\n\
+     calling `dispose` again does nothing.";
+
 #[derive(Debug)]
 pub struct ObjectCodeType {
     id: String,
@@ -164,6 +169,7 @@ pub fn generate_object(obj: &Object, type_helper: &dyn TypeHelperRenderer) -> da
 
         if constructor.is_async() {
             async_constructor_factories.push(quote! {
+                $(DartCodeOracle::doc_comment(constructor.docstring()))
                 static Future<$cls_name> $(DartCodeOracle::fn_name(constructor_name))($dart_params) {
                     return uniffiRustCallAsync(
                       () {
@@ -185,6 +191,7 @@ pub fn generate_object(obj: &Object, type_helper: &dyn TypeHelperRenderer) -> da
                 // Public constructor
                 // The arguments are lowered inside a closure because an
                 // initializer list cannot hold statements.
+                $(DartCodeOracle::doc_comment(constructor.docstring()))
                 $dart_constructor_decl($dart_params) : _ptr = (() {
                     $(&lowered_ctor_args)
                     return rustCall((status) =>
@@ -278,6 +285,7 @@ pub fn generate_object(obj: &Object, type_helper: &dyn TypeHelperRenderer) -> da
         // The object owns a native reference: a copy sent to another isolate
         // would share it with no shared dispose state, so a dispose or
         // finalizer on one side frees memory the other still uses.
+        $(DartCodeOracle::doc_comment(obj.docstring()))
         @pragma("vm:isolate-unsendable")
         class $cls_name $implements_clause {
             late final Pointer<Void> _ptr;
@@ -292,10 +300,12 @@ pub fn generate_object(obj: &Object, type_helper: &dyn TypeHelperRenderer) -> da
             $( for factory_def in async_constructor_factories => $factory_def )
 
             // Factory for lifting pointers
+            $(DartCodeOracle::doc_comment(Some("@nodoc")))
             factory $cls_name.lift(Pointer<Void> ptr) {
                 return $cls_name._(ptr);
             }
 
+            $(DartCodeOracle::doc_comment(Some("@nodoc")))
             static Pointer<Void> lower($cls_name value) {
                 return value.uniffiClonePointer();
             }
@@ -304,34 +314,40 @@ pub fn generate_object(obj: &Object, type_helper: &dyn TypeHelperRenderer) -> da
             // native use-after-free rather than a Dart error.
             bool _uniffiDisposed = false;
 
+            $(DartCodeOracle::doc_comment(Some("@nodoc")))
             void uniffiCheckNotDisposed() {
                 if (_uniffiDisposed) {
                     throw StateError($(quoted(format!("{cls_name} was used after dispose()"))));
                 }
             }
 
+            $(DartCodeOracle::doc_comment(Some("@nodoc")))
             Pointer<Void> uniffiClonePointer() {
                 uniffiCheckNotDisposed();
                 return rustCall((status) => $ffi_object_clone_name(_ptr, status));
             }
 
             // A Rust pointer is 8 bytes
+            $(DartCodeOracle::doc_comment(Some("@nodoc")))
             static int allocationSize($cls_name value) {
                 return 8;
             }
 
+            $(DartCodeOracle::doc_comment(Some("@nodoc")))
             static LiftRetVal<$cls_name> read(Uint8List buf) {
                 final handle = buf.buffer.asByteData(buf.offsetInBytes).getInt64(0);
                 final pointer = Pointer<Void>.fromAddress(handle);
                 return LiftRetVal($cls_name.lift(pointer), 8);
             }
 
+            $(DartCodeOracle::doc_comment(Some("@nodoc")))
             static int write($cls_name value, Uint8List buf) {
                 final handle = lower(value);
                 buf.buffer.asByteData(buf.offsetInBytes).setInt64(0, handle.address);
                 return 8;
             }
 
+            $(DartCodeOracle::doc_comment(Some(DISPOSE_DOC)))
             void dispose() {
                 if (_uniffiDisposed) {
                     return;
@@ -384,17 +400,20 @@ fn generate_callback_trait_rust_impl(
             // See the plain object class: set by dispose(), checked before use.
             bool _uniffiDisposed = false;
 
+            $(DartCodeOracle::doc_comment(Some("@nodoc")))
             void uniffiCheckNotDisposed() {
                 if (_uniffiDisposed) {
                     throw StateError($(quoted(format!("{cls_name} was used after dispose()"))));
                 }
             }
 
+            $(DartCodeOracle::doc_comment(Some("@nodoc")))
             Pointer<Void> uniffiClonePointer() {
                 uniffiCheckNotDisposed();
                 return rustCall((status) => $ffi_object_clone_name(_ptr, status));
             }
 
+            $(DartCodeOracle::doc_comment(Some(DISPOSE_DOC)))
             void dispose() {
                 if (_uniffiDisposed) {
                     return;
@@ -557,6 +576,7 @@ pub fn generate_method(func: &Method, type_helper: &dyn TypeHelperRenderer) -> d
         };
 
         quote!(
+            $(DartCodeOracle::doc_comment(func.docstring()))
             Future<$ret> $(DartCodeOracle::fn_name(func.name()))($args) {
                 // Inside the closure, so a disposed object or a failed lowering
                 // surfaces as a failed Future, as any other error of this call.
@@ -580,6 +600,7 @@ pub fn generate_method(func: &Method, type_helper: &dyn TypeHelperRenderer) -> d
         )
     } else if ret == quote!(void) {
         quote!(
+            $(DartCodeOracle::doc_comment(func.docstring()))
             $ret $(DartCodeOracle::fn_name(func.name()))($args) {
                 uniffiCheckNotDisposed();
                 $lowered_args
@@ -593,6 +614,7 @@ pub fn generate_method(func: &Method, type_helper: &dyn TypeHelperRenderer) -> d
         )
     } else {
         quote!(
+            $(DartCodeOracle::doc_comment(func.docstring()))
             $ret $(DartCodeOracle::fn_name(func.name()))($args) {
                 uniffiCheckNotDisposed();
                 $lowered_args
@@ -797,6 +819,7 @@ fn generate_trait_object(obj: &Object, type_helper: &dyn TypeHelperRenderer) -> 
 
     quote! {
         abstract class $cls_name {
+            $(DartCodeOracle::doc_comment(Some("@nodoc")))
             factory $cls_name.lift(Pointer<Void> ptr) {
                 // UniFFI 0.30.0: Check if handle is from foreign side (lowest bit set)
                 final handle = ptr.address;
@@ -811,6 +834,7 @@ fn generate_trait_object(obj: &Object, type_helper: &dyn TypeHelperRenderer) -> 
                 return $(&impl_name)._internal(ptr);
             }
 
+            $(DartCodeOracle::doc_comment(Some("@nodoc")))
             static Pointer<Void> lower($cls_name value) {
                 if (value is $(&impl_name)) {
                     return value.uniffiClonePointer();
@@ -818,6 +842,7 @@ fn generate_trait_object(obj: &Object, type_helper: &dyn TypeHelperRenderer) -> 
                 throw UnsupportedError($(quoted(format!("Only Rust-implemented {cls_name} values are supported."))));
             }
 
+            $(DartCodeOracle::doc_comment(Some("@nodoc")))
             static int allocationSize($cls_name value) {
                 if (value is $(&impl_name)) {
                     return $(&impl_name).allocationSize(value);
@@ -825,12 +850,14 @@ fn generate_trait_object(obj: &Object, type_helper: &dyn TypeHelperRenderer) -> 
                 throw UnsupportedError($(quoted(format!("Only Rust-implemented {cls_name} values are supported."))));
             }
 
+            $(DartCodeOracle::doc_comment(Some("@nodoc")))
             static LiftRetVal<$cls_name> read(Uint8List buf) {
                 final handle = buf.buffer.asByteData(buf.offsetInBytes).getInt64(0);
                 final pointer = Pointer<Void>.fromAddress(handle);
                 return LiftRetVal($cls_name.lift(pointer), 8);
             }
 
+            $(DartCodeOracle::doc_comment(Some("@nodoc")))
             static int write($cls_name value, Uint8List buf) {
                 final handle = lower(value);
                 buf.buffer.asByteData(buf.offsetInBytes).setInt64(0, handle.address);
@@ -855,23 +882,27 @@ fn generate_trait_object(obj: &Object, type_helper: &dyn TypeHelperRenderer) -> 
 
             Pointer<Void> _ptr;
 
+            $(DartCodeOracle::doc_comment(Some("@nodoc")))
             static int allocationSize($(&impl_name) _) => 8;
 
             // See the plain object class: set by dispose(), checked before use.
             bool _uniffiDisposed = false;
 
+            $(DartCodeOracle::doc_comment(Some("@nodoc")))
             void uniffiCheckNotDisposed() {
                 if (_uniffiDisposed) {
                     throw StateError($(quoted(format!("{cls_name} was used after dispose()"))));
                 }
             }
 
+            $(DartCodeOracle::doc_comment(Some("@nodoc")))
             Pointer<Void> uniffiClonePointer() {
                 uniffiCheckNotDisposed();
                 return rustCall((status) => $ffi_object_clone_name(_ptr, status));
             }
 
             @override
+            $(DartCodeOracle::doc_comment(Some(DISPOSE_DOC)))
             void dispose() {
                 if (_uniffiDisposed) {
                     return;
@@ -899,10 +930,12 @@ fn generate_object_interface(
 
     if method_tokens.is_empty() {
         quote! {
+            $(DartCodeOracle::doc_comment(obj.docstring()))
             abstract class $(interface_name) {}
         }
     } else {
         quote! {
+            $(DartCodeOracle::doc_comment(obj.docstring()))
             abstract class $(interface_name) {
                 $(for method in method_tokens => $method)
             }
@@ -928,6 +961,7 @@ fn generate_interface_method(
     let method_name = DartCodeOracle::fn_name(method.name());
 
     quote!(
+        $(DartCodeOracle::doc_comment(method.docstring()))
         $ret_type $method_name($params);
     )
 }

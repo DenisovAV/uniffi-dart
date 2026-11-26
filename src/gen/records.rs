@@ -80,8 +80,9 @@ pub fn generate_record(obj: &Record, type_helper: &dyn TypeHelperRenderer) -> da
         type_helper.include_once_check(&f.as_codetype().canonical_name(), &f.as_type());
     }
     quote! {
+        $(DartCodeOracle::doc_comment(obj.docstring()))
         class $cls_name {
-            $(for f in obj.fields() => final $(generate_type(&f.as_type())) $(DartCodeOracle::var_name(f.name()));)
+            $(for f in obj.fields() => $(DartCodeOracle::doc_comment(f.docstring())) final $(generate_type(&f.as_type())) $(DartCodeOracle::var_name(f.name()));)
 
             $constructor
         }

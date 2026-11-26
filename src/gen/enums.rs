@@ -79,8 +79,10 @@ pub fn generate_enum(obj: &Enum, type_helper: &dyn TypeHelperRenderer) -> dart::
         };
 
         quote! {
+            $(DartCodeOracle::doc_comment(obj.docstring()))
             enum $dart_cls_name $implements_exception {
                 $(for variant in obj.variants() =>
+                $(DartCodeOracle::doc_comment(variant.docstring()))
                 $(DartCodeOracle::enum_variant_name(variant.name())),)
                 ;
             }
@@ -253,8 +255,9 @@ pub fn generate_enum(obj: &Enum, type_helper: &dyn TypeHelperRenderer) -> dart::
                 };
 
             variants.push(quote!{
+                $(DartCodeOracle::doc_comment(variant_obj.docstring()))
                 class $variant_dart_cls_name extends $dart_cls_name {
-                    $(for (i, field) in variant_obj.fields().iter().enumerate() => final $(field_type(field, type_helper)) $(field_name(field, i));  )
+                    $(for (i, field) in variant_obj.fields().iter().enumerate() => $(DartCodeOracle::doc_comment(field.docstring())) final $(field_type(field, type_helper)) $(field_name(field, i));  )
 
                     // Add the public const constructor
                     $variant_dart_cls_name($constructor_param_list);
@@ -262,6 +265,7 @@ pub fn generate_enum(obj: &Enum, type_helper: &dyn TypeHelperRenderer) -> dart::
                     // Keep the private constructor used by `read`
                     $variant_dart_cls_name._($(for (i, field) in variant_obj.fields().iter().enumerate() => $(field_type(field, type_helper)) this.$(field_name(field, i)), ));
 
+                    $(DartCodeOracle::doc_comment(Some("@nodoc")))
                     static LiftRetVal<$variant_dart_cls_name> read( Uint8List buf) {
                         int new_offset = buf.offsetInBytes;
 
@@ -271,6 +275,7 @@ pub fn generate_enum(obj: &Enum, type_helper: &dyn TypeHelperRenderer) -> dart::
                         ), new_offset);
                     }
 
+                    $(DartCodeOracle::doc_comment(Some("@nodoc")))
                     @override
                     RustBuffer lower() {
                         final buf = Uint8List(allocationSize());
@@ -278,11 +283,13 @@ pub fn generate_enum(obj: &Enum, type_helper: &dyn TypeHelperRenderer) -> dart::
                         return toRustBuffer(buf);
                     }
 
+                    $(DartCodeOracle::doc_comment(Some("@nodoc")))
                     @override
                     int allocationSize() {
                         return $(for part in &allocation_parts => $part) 4;
                     }
 
+                    $(DartCodeOracle::doc_comment(Some("@nodoc")))
                     @override
                     int write( Uint8List buf) {
                         buf.buffer.asByteData(buf.offsetInBytes).setInt32(0, $(index + 1)); // write index into first position;
@@ -321,9 +328,13 @@ pub fn generate_enum(obj: &Enum, type_helper: &dyn TypeHelperRenderer) -> dart::
         };
 
         quote! {
+            $(DartCodeOracle::doc_comment(obj.docstring()))
             abstract class $dart_cls_name $implements_exception {
+                $(DartCodeOracle::doc_comment(Some("@nodoc")))
                 RustBuffer lower();
+                $(DartCodeOracle::doc_comment(Some("@nodoc")))
                 int allocationSize();
+                $(DartCodeOracle::doc_comment(Some("@nodoc")))
                 int write( Uint8List buf);
             }
 
